@@ -2,14 +2,14 @@ import { useState } from "react";
 
 // ─── CONFIG ───────────────────────────────────────────────────────
 const TOPICS = [
-  { name: "Any Tech",    tag: "any",        icon: "💻", keywords: [] },
-  { name: "JavaScript",  tag: "javascript", icon: "⚡", keywords: ["javascript","js","ecmascript","node","browser","dom","react","typescript"] },
-  { name: "Linux",       tag: "linux",      icon: "🐧", keywords: ["linux","unix","bash","shell","kernel","ubuntu","debian","gnu","terminal","command"] },
-  { name: "Networking",  tag: "network",    icon: "🌐", keywords: ["network","tcp","ip","http","dns","router","protocol","packet","bandwidth","ethernet","wifi","osi"] },
-  { name: "Hardware",    tag: "hardware",   icon: "🖥️", keywords: ["cpu","ram","gpu","processor","motherboard","hard drive","ssd","bios","hardware","memory","cache"] },
-  { name: "Software",    tag: "software",   icon: "📦", keywords: ["software","algorithm","programming","code","compiler","ide","git","agile","scrum","debug"] },
-  { name: "Security",    tag: "security",   icon: "🔐", keywords: ["security","encryption","malware","virus","firewall","vpn","password","hack","cyberattack","phishing","ssl","tls"] },
-  { name: "Database",    tag: "database",   icon: "🗄️", keywords: ["database","sql","mysql","postgresql","nosql","mongodb","query","table","index","schema","join"] },
+  { name: "Any Tech",    tag: "any",        icon: "💻" },
+  { name: "JavaScript",  tag: "javascript", icon: "⚡" },
+  { name: "Linux",       tag: "linux",      icon: "🐧" },
+  { name: "Networking",  tag: "network",    icon: "🌐" },
+  { name: "Hardware",    tag: "hardware",   icon: "🖥️" },
+  { name: "Software",    tag: "software",   icon: "📦" },
+  { name: "Security",    tag: "security",   icon: "🔐" },
+  { name: "Database",    tag: "database",   icon: "🗄️" },
 ];
 
 const DIFFS = [
@@ -32,18 +32,110 @@ function shuffle(arr) {
   return [...arr].sort(() => Math.random() - 0.5);
 }
 
-// Filter questions by topic keywords
-function filterByTopic(questions, topic) {
-  if (topic.tag === "any") return questions;
-  return questions.filter((q) => {
-    const haystack = q.question.toLowerCase();
-    return topic.keywords.some((kw) => haystack.includes(kw));
-  });
+// ─── TOPIC KEYWORD MAP ────────────────────────────────────────────
+// Each topic has primary keywords (question text) + answer keywords
+// A question matches if ANY keyword appears in question OR any answer option
+const TOPIC_KEYWORDS = {
+  javascript: [
+    "javascript","js ","ecmascript","node.js","nodejs","typescript","jquery",
+    "react","angular","vue","npm","webpack","babel","dom ","browser","ajax",
+    "json","promise","async","await","closure","prototype","es6","es2015",
+    "arrow function","let ","const ","var ","hoisting","scope","event loop",
+    "callback","module","import","export","html5","css3","front-end","frontend",
+  ],
+  linux: [
+    "linux","unix","ubuntu","debian","fedora","centos","bash","shell","kernel",
+    "gnu ","terminal","command line","chmod","chown","sudo","root user","daemon",
+    "cron","grep","awk","sed","pipe","stdin","stdout","stderr","filesystem",
+    "ext4","mount","partition","process id","pid ","systemd","init ","rpm","apt",
+    "yum","tar ","gzip","ssh ","scp ","rsync","inode","symlink","hard link",
+  ],
+  network: [
+    "tcp","udp","ip address","ipv4","ipv6","http","https","ftp","smtp","pop3",
+    "imap","dns ","dhcp","osi model","osi layer","router","switch","hub ","mac address",
+    "subnet","gateway","firewall","nat ","vpn ","proxy","bandwidth","latency",
+    "packet","protocol","ethernet","wi-fi","wireless","bluetooth","port number",
+    "socket","ssl ","tls ","handshake","icmp","arp ","rip ","ospf","bgp",
+    "network","internet","intranet","lan ","wan ","topology",
+  ],
+  hardware: [
+    "cpu","central processing unit","gpu","graphics card","ram ","random access memory",
+    "rom ","hard drive","hdd ","ssd ","solid state","motherboard","bios","uefi",
+    "processor","clock speed","ghz","cache memory","l1 cache","l2 cache","l3 cache",
+    "transistor","integrated circuit","register","alu ","arithmetic","fetch cycle",
+    "instruction set","overclocking","heat sink","power supply","psu ","usb ","pci",
+    "agp ","ddr ","dimm ","simm ","monitor","keyboard","mouse","printer","scanner",
+    "peripheral","input device","output device","storage device","optical drive",
+  ],
+  software: [
+    "algorithm","data structure","big o","time complexity","space complexity",
+    "sorting","binary search","linked list","stack ","queue ","tree ","graph ","hash",
+    "recursion","iteration","compiler","interpreter","ide ","debugging","version control",
+    "git ","agile","scrum","waterfall","sdlc","software development","oop","object oriented",
+    "class ","inheritance","polymorphism","encapsulation","abstraction","design pattern",
+    "mvc ","api ","rest ","open source","software engineering","unit test","integration",
+    "programming language","python","java ","c++ ","c# ","ruby","php ","swift","kotlin",
+  ],
+  security: [
+    "encryption","decryption","cipher","aes ","rsa ","des ","cryptography","hash function",
+    "md5","sha ","ssl ","tls ","https","certificate","firewall","intrusion","malware",
+    "virus","trojan","ransomware","spyware","adware","phishing","social engineering",
+    "brute force","sql injection","xss ","cross-site","ddos","denial of service",
+    "authentication","authorization","password","two-factor","2fa ","vpn ","proxy",
+    "penetration test","vulnerability","exploit","patch","security","cyber","hacker",
+    "white hat","black hat","zero day","payload","backdoor","keylogger",
+  ],
+  database: [
+    "sql ","mysql","postgresql","oracle","sqlite","database","nosql","mongodb",
+    "redis","cassandra","query","select ","insert ","update ","delete ","where ",
+    "join ","inner join","outer join","primary key","foreign key","index ","schema",
+    "table ","record ","column ","row ","normalization","1nf","2nf","3nf","bcnf",
+    "acid ","transaction","commit","rollback","stored procedure","trigger ","view ",
+    "relational","entity","attribute","tuple","relation","data model","er diagram",
+    "crud ","aggregate","group by","order by","having ","subquery","union ","intersect",
+  ],
+};
+
+// Score a question against a topic — checks question text + all answer options
+function scoreQuestion(q, topicTag) {
+  const keywords = TOPIC_KEYWORDS[topicTag];
+  if (!keywords) return 0;
+
+  // Build full text: question + all answers combined
+  const allText = [
+    q.question,
+    ...q.options.map((o) => o.text),
+  ].join(" ").toLowerCase();
+
+  let score = 0;
+  for (const kw of keywords) {
+    if (allText.includes(kw)) score++;
+  }
+  return score;
 }
 
-// Fetch more than needed so filtering still gives enough results
+function filterByTopic(questions, topic) {
+  if (topic.tag === "any") return questions;
+
+  // Score every question
+  const scored = questions.map((q) => ({
+    q,
+    score: scoreQuestion(q, topic.tag),
+  }));
+
+  // Keep questions with score > 0, sorted best-match first
+  const matched = scored
+    .filter((x) => x.score > 0)
+    .sort((a, b) => b.score - a.score)
+    .map((x) => x.q);
+
+  return matched;
+}
+
+// ─── FETCH ────────────────────────────────────────────────────────
 async function fetchQuestions({ count, diff, topic }) {
-  const fetchAmount = topic.tag === "any" ? count : Math.min(50, count * 4);
+  // Fetch extra so after filtering we still have enough
+  const fetchAmount = topic.tag === "any" ? count : 50;
   const url = `https://opentdb.com/api.php?amount=${fetchAmount}&category=18&difficulty=${diff}&type=multiple&encode=url3986`;
   const res = await fetch(url);
   if (!res.ok) throw new Error("HTTP " + res.status);
@@ -55,7 +147,7 @@ async function fetchQuestions({ count, diff, topic }) {
         : "OpenTDB error code " + data.response_code
     );
 
-  let parsed = data.results.map((q) => ({
+  const parsed = data.results.map((q) => ({
     question: decode(decodeURIComponent(q.question)),
     difficulty: q.difficulty,
     options: shuffle([
@@ -68,7 +160,7 @@ async function fetchQuestions({ count, diff, topic }) {
   }));
 
   const filtered = filterByTopic(parsed, topic);
-  // Fallback: if not enough filtered results, use all fetched questions
+  // Fallback: if not enough filtered results, use all fetched
   const final = filtered.length >= count ? filtered : parsed;
   return final.slice(0, count);
 }
@@ -173,7 +265,7 @@ function SetupScreen({ onStart }) {
         </div>
 
         <div style={{ background: "#f8faff", border: "1.5px solid #e0e7ff", borderRadius: 12, padding: "14px 16px", marginBottom: 24, fontSize: 13, color: "#555", lineHeight: 1.7 }}>
-          ℹ️ Questions are from <strong>OpenTDB "Science: Computers"</strong>. Selecting a topic filters questions by keywords to match your subject. If too few match, all CS questions are shown.
+          ℹ️ Questions are from <strong>OpenTDB "Science: Computers"</strong>. Selecting a topic filters questions by keywords to match your subject.
         </div>
 
         <button className="tq-start" onClick={() => onStart({ topic, diff, count })} style={s.startBtn}>
